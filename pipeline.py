@@ -481,6 +481,22 @@ def get_output_dir(target_date: str | None = None) -> Path:
     return base
 
 
+def get_llm_client(provider: str, gemini_key: str | None):
+    """Return an OpenAI-compatible client for the selected provider."""
+    from openai import OpenAI
+
+    if provider in ("openai", ""):
+        return OpenAI()
+
+    if not gemini_key:
+        raise ValueError("Set GEMINI_API_KEY for Gemini provider")
+
+    return OpenAI(
+        api_key=gemini_key,
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+    )
+
+
 def stage_fetch(target_date: str, limit: int | None = None):
     """Stage 1: Fetch frontpage and all article data."""
     data_dir = get_data_dir(target_date)
@@ -588,14 +604,22 @@ def stage_prompt(target_date: str):
     print(f"\nPrompts generated in {data_dir}")
 
 
-def stage_analyze(target_date: str, model: str = "gpt-5.1", max_workers: int = 5):
+def stage_analyze(target_date: str, model: str | None = None, max_workers: int = 5, provider: str | None = None):
     """Stage 3: Run LLM analysis on all prompts."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from dotenv import load_dotenv
-    from openai import OpenAI
 
     load_dotenv()
-    client = OpenAI()
+    resolved_provider = (provider or os.getenv("LLM_PROVIDER", "openai")).lower()
+    if resolved_provider not in ("openai", "gemini", ""):
+        raise ValueError(f"Unsupported provider: {resolved_provider}")
+    gemini_key = os.getenv("GEMINI_API_KEY")
+
+    effective_model = model
+    if not effective_model:
+        effective_model = "gpt-5.1" if resolved_provider in ("openai", "") else "gemini-3.0-pro-preview"
+
+    client = get_llm_client(resolved_provider, gemini_key)
     data_dir = get_data_dir(target_date)
 
     # Collect articles to analyze
@@ -620,14 +644,14 @@ def stage_analyze(target_date: str, model: str = "gpt-5.1", max_workers: int = 5
         print("No articles to analyze.")
         return
 
-    print(f"Analyzing {len(to_analyze)} articles with {max_workers} workers...")
+    print(f"Analyzing {len(to_analyze)} articles with {max_workers} workers via {resolved_provider or 'openai'} using model {effective_model}...")
 
     def analyze_one(item):
         article_dir, article, prompt = item
         response_file = article_dir / "response.md"
         try:
             response = client.responses.create(
-                model=model,
+                model=effective_model,
                 input=prompt,
                 reasoning={"effort": "medium"},
                 text={"verbosity": "medium"},
@@ -1449,7 +1473,8 @@ def main():
                         help="Pipeline stage to run")
     parser.add_argument("--date", default=None, help="Target date (YYYY-MM-DD), defaults to 10 years ago")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of articles (for testing)")
-    parser.add_argument("--model", default="gpt-5.1", help="OpenAI model for analysis")
+    parser.add_argument("--model", default=None, help="Model to use (defaults: openai -> gpt-5.1, gemini -> gemini-3.0-pro-preview)")
+    parser.add_argument("--provider", choices=["openai", "gemini"], help="LLM provider (defaults to LLM_PROVIDER env or openai)")
     parser.add_argument("--workers", type=int, default=15, help="Number of parallel workers for analysis")
     parser.add_argument("--clean-stage", choices=["fetch", "prompt", "analyze", "parse"],
                         help="For clean: only clean this stage and downstream (default: all)")
@@ -1475,7 +1500,7 @@ def main():
         if args.stage == "prompt" or args.stage == "all":
             stage_prompt(target_date)
         if args.stage == "analyze" or args.stage == "all":
-            stage_analyze(target_date, args.model, args.workers)
+            stage_analyze(target_date, args.model, args.workers, args.provider)
         if args.stage == "parse" or args.stage == "all":
             stage_parse(target_date)
         if args.stage == "render" or args.stage == "all":

@@ -24,8 +24,10 @@ The goal is to find which HN commenters were most prescient or most wrong over t
 # Install dependencies
 uv sync
 
-# Set up OpenAI API key into a .env file
-echo "OPENAI_API_KEY=your-key-here" > .env
+# Copy and edit environment file
+cp .example.env .env
+# LLM_PROVIDER can be openai or gemini
+# Fill in OPENAI_API_KEY (or GEMINI_API_KEY) in .env
 ```
 
 ## Usage
@@ -51,6 +53,11 @@ uv run python pipeline.py render             # generate HTML summary
 
 # Use a cheaper model for testing
 uv run python pipeline.py analyze --model gpt-5-mini
+
+# Use Gemini (model is required when provider is gemini)
+uv run python pipeline.py analyze --provider gemini --model gemini-3.0-pro
+
+# If you omit --model: defaults are gpt-5.1 for OpenAI, gemini-3.0-pro-preview for Gemini
 ```
 
 ## Data Directory Structure
