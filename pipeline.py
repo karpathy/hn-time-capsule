@@ -28,6 +28,7 @@ import requests
 # Data structures
 # -----------------------------------------------------------------------------
 
+
 @dataclass
 class Article:
     rank: int
@@ -49,25 +50,26 @@ class Comment:
 
     def to_dict(self):
         return {
-            'id': self.id,
-            'author': self.author,
-            'text': self.text,
-            'children': [c.to_dict() for c in self.children]
+            "id": self.id,
+            "author": self.author,
+            "text": self.text,
+            "children": [c.to_dict() for c in self.children],
         }
 
     @classmethod
     def from_dict(cls, d):
         return cls(
-            id=d['id'],
-            author=d['author'],
-            text=d['text'],
-            children=[cls.from_dict(c) for c in d.get('children', [])]
+            id=d["id"],
+            author=d["author"],
+            text=d["text"],
+            children=[cls.from_dict(c) for c in d.get("children", [])],
         )
 
 
 # -----------------------------------------------------------------------------
 # HTML Parsing
 # -----------------------------------------------------------------------------
+
 
 class HNFrontpageParser(HTMLParser):
     """Parse HN frontpage HTML to extract article listings."""
@@ -144,17 +146,21 @@ class HNFrontpageParser(HTMLParser):
                 self.in_titleline = False
         if tag == "tr" and self.in_subline:
             self.in_subline = False
-            if self.current_article.get("title") and self.current_article.get("item_id"):
-                self.articles.append(Article(
-                    rank=self.current_article.get("rank", 0),
-                    title=self.current_article.get("title", ""),
-                    url=self.current_article.get("url", ""),
-                    hn_url=self.current_article.get("hn_url", ""),
-                    points=self.current_article.get("points", 0),
-                    author=self.current_article.get("author", ""),
-                    comment_count=self.current_article.get("comment_count", 0),
-                    item_id=self.current_article.get("item_id", ""),
-                ))
+            if self.current_article.get("title") and self.current_article.get(
+                "item_id"
+            ):
+                self.articles.append(
+                    Article(
+                        rank=self.current_article.get("rank", 0),
+                        title=self.current_article.get("title", ""),
+                        url=self.current_article.get("url", ""),
+                        hn_url=self.current_article.get("hn_url", ""),
+                        points=self.current_article.get("points", 0),
+                        author=self.current_article.get("author", ""),
+                        comment_count=self.current_article.get("comment_count", 0),
+                        item_id=self.current_article.get("item_id", ""),
+                    )
+                )
             self.current_article = {}
 
 
@@ -164,39 +170,60 @@ class ArticleTextParser(HTMLParser):
     def __init__(self):
         super().__init__()
         self.text_parts = []
-        self.skip_tags = {'script', 'style', 'nav', 'header', 'footer', 'aside', 'noscript', 'iframe'}
+        self.skip_tags = {
+            "script",
+            "style",
+            "nav",
+            "header",
+            "footer",
+            "aside",
+            "noscript",
+            "iframe",
+        }
         self.skip_depth = 0
 
     def handle_starttag(self, tag, attrs):
         if tag in self.skip_tags:
             self.skip_depth += 1
-        if tag == 'br':
-            self.text_parts.append('\n')
+        if tag == "br":
+            self.text_parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in self.skip_tags and self.skip_depth > 0:
             self.skip_depth -= 1
-        if tag in ('p', 'div', 'article', 'section', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
-            self.text_parts.append('\n\n')
+        if tag in (
+            "p",
+            "div",
+            "article",
+            "section",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+        ):
+            self.text_parts.append("\n\n")
 
     def handle_data(self, data):
         if self.skip_depth > 0:
             return
         text = data.strip()
         if text:
-            self.text_parts.append(text + ' ')
+            self.text_parts.append(text + " ")
 
     def get_text(self) -> str:
-        text = ''.join(self.text_parts)
-        text = re.sub(r'[ \t]+', ' ', text)
-        text = re.sub(r'\n{3,}', '\n\n', text)
-        text = re.sub(r' +\n', '\n', text)
+        text = "".join(self.text_parts)
+        text = re.sub(r"[ \t]+", " ", text)
+        text = re.sub(r"\n{3,}", "\n\n", text)
+        text = re.sub(r" +\n", "\n", text)
         return text.strip()
 
 
 # -----------------------------------------------------------------------------
 # Fetching functions
 # -----------------------------------------------------------------------------
+
 
 def fetch_url(url: str, retries: int = 5, timeout: int = 15) -> str:
     """Fetch URL content with retry logic. Uses requests library to avoid TLS fingerprint blocking."""
@@ -208,7 +235,7 @@ def fetch_url(url: str, retries: int = 5, timeout: int = 15) -> str:
     for attempt in range(retries):
         try:
             if attempt > 0:
-                wait_time = 2 ** attempt  # 2, 4, 8, 16 seconds
+                wait_time = 2**attempt  # 2, 4, 8, 16 seconds
                 print(f"  Retry {attempt}/{retries-1} after {wait_time}s...")
                 time.sleep(wait_time)
             response = requests.get(url, headers=headers, timeout=timeout)
@@ -262,9 +289,11 @@ MAX_ARTICLE_CHARS = 15000
 
 def fetch_article_content(url: str) -> tuple[str, str | None]:
     """Fetch and extract text from article URL. Returns (text, error)."""
-    if not url.startswith(('http://', 'https://')):
+    if not url.startswith(("http://", "https://")):
         return "", "Not a web URL"
-    if any(x in url for x in ['.pdf', 'youtube.com', 'youtu.be', 'twitter.com', 'x.com']):
+    if any(
+        x in url for x in [".pdf", "youtube.com", "youtu.be", "twitter.com", "x.com"]
+    ):
         return "", f"Skipped URL type"
 
     print(f"  Fetching article: {url[:60]}...")
@@ -275,14 +304,17 @@ def fetch_article_content(url: str) -> tuple[str, str | None]:
         }
         req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=15) as response:
-            content_type = response.headers.get('Content-Type', '')
-            if 'text/html' not in content_type and 'application/xhtml' not in content_type:
+            content_type = response.headers.get("Content-Type", "")
+            if (
+                "text/html" not in content_type
+                and "application/xhtml" not in content_type
+            ):
                 return "", f"Not HTML: {content_type}"
             data = response.read(5 * 1024 * 1024)
             try:
-                page_html = data.decode('utf-8')
+                page_html = data.decode("utf-8")
             except UnicodeDecodeError:
-                page_html = data.decode('latin-1', errors='replace')
+                page_html = data.decode("latin-1", errors="replace")
 
         page_html = html.unescape(page_html)
         parser = ArticleTextParser()
@@ -293,10 +325,10 @@ def fetch_article_content(url: str) -> tuple[str, str | None]:
             return "", "Article too short or failed to extract"
 
         if len(text) > MAX_ARTICLE_CHARS:
-            truncate_at = text.rfind('. ', MAX_ARTICLE_CHARS - 500, MAX_ARTICLE_CHARS)
+            truncate_at = text.rfind(". ", MAX_ARTICLE_CHARS - 500, MAX_ARTICLE_CHARS)
             if truncate_at == -1:
                 truncate_at = MAX_ARTICLE_CHARS
-            text = text[:truncate_at + 1] + "\n\n[TRUNCATED]"
+            text = text[: truncate_at + 1] + "\n\n[TRUNCATED]"
 
         return text, None
 
@@ -311,13 +343,13 @@ def fetch_article_content(url: str) -> tuple[str, str | None]:
 def clean_html_to_text(text: str) -> str:
     """Convert HN comment HTML to clean text."""
     text = html.unescape(text)
-    text = re.sub(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', r'[\2](\1)', text)
-    text = re.sub(r'<i>([^<]+)</i>', r'*\1*', text)
-    text = re.sub(r'<b>([^<]+)</b>', r'**\1**', text)
-    text = re.sub(r'<code>([^<]+)</code>', r'`\1`', text)
+    text = re.sub(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', r"[\2](\1)", text)
+    text = re.sub(r"<i>([^<]+)</i>", r"*\1*", text)
+    text = re.sub(r"<b>([^<]+)</b>", r"**\1**", text)
+    text = re.sub(r"<code>([^<]+)</code>", r"`\1`", text)
     text = text.replace("<p>", "\n\n").replace("</p>", "")
-    text = re.sub(r'<[^>]+>', '', text)
-    text = re.sub(r'\n{3,}', '\n\n', text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
 
 
@@ -368,8 +400,12 @@ def comments_to_markdown(comments: list[Comment], indent: int = 0) -> str:
     return "\n\n".join(lines)
 
 
-def generate_prompt(article: Article, article_text: str, article_error: str | None,
-                    comments: list[Comment]) -> str:
+def generate_prompt(
+    article: Article,
+    article_text: str,
+    article_error: str | None,
+    comments: list[Comment],
+) -> str:
     """Generate full LLM prompt for an article."""
     lines = [
         PROMPT_TEMPLATE,
@@ -392,12 +428,14 @@ def generate_prompt(article: Article, article_text: str, article_error: str | No
     else:
         lines.append(article_text)
 
-    lines.extend([
-        "",
-        "## HN Discussion",
-        "",
-        comments_to_markdown(comments),
-    ])
+    lines.extend(
+        [
+            "",
+            "## HN Discussion",
+            "",
+            comments_to_markdown(comments),
+        ]
+    )
 
     return "\n".join(lines)
 
@@ -406,6 +444,7 @@ def generate_prompt(article: Article, article_text: str, article_error: str | No
 # Grade parsing
 # -----------------------------------------------------------------------------
 
+
 def parse_grades(text: str) -> dict[str, dict]:
     """Parse the Final grades section from LLM output.
 
@@ -413,22 +452,22 @@ def parse_grades(text: str) -> dict[str, dict]:
     """
     grades = {}
     # Match "Final grades" with optional leading section number, #, or other prefixes
-    pattern = r'(?:^|\n)(?:\d+[\.\)]\s*)?(?:#+ *)?Final grades\s*\n'
+    pattern = r"(?:^|\n)(?:\d+[\.\)]\s*)?(?:#+ *)?Final grades\s*\n"
     match = re.search(pattern, text, re.IGNORECASE)
     if not match:
         return grades
 
-    grades_section = text[match.end():]
+    grades_section = text[match.end() :]
     # Pattern: - username: GRADE (rationale text)
     # Also handle: - username (qualifier): GRADE (rationale)
     # Note: handle both ASCII +/- and Unicode minus (−)
-    line_pattern = r'^[\-\*]\s*([^:]+):\s*([A-F][+\-−]?)(?:\s*\(([^)]+)\))?'
+    line_pattern = r"^[\-\*]\s*([^:]+):\s*([A-F][+\-−]?)(?:\s*\(([^)]+)\))?"
 
-    for line in grades_section.split('\n'):
+    for line in grades_section.split("\n"):
         line = line.strip()
         if not line:
             continue
-        if line.startswith('#') or line.startswith('['):
+        if line.startswith("#") or line.startswith("["):
             break
         m = re.match(line_pattern, line)
         if m:
@@ -442,21 +481,21 @@ def parse_grades(text: str) -> dict[str, dict]:
 
 def grade_to_numeric(grade: str) -> float:
     """Convert letter grade to GPA."""
-    base = {'A': 4.0, 'B': 3.0, 'C': 2.0, 'D': 1.0, 'F': 0.0}
+    base = {"A": 4.0, "B": 3.0, "C": 2.0, "D": 1.0, "F": 0.0}
     if not grade:
         return 0.0
     value = base.get(grade[0].upper(), 0.0)
     if len(grade) > 1:
-        if grade[1] == '+':
+        if grade[1] == "+":
             value += 0.3
-        elif grade[1] in '-−':  # ASCII minus and Unicode minus
+        elif grade[1] in "-−":  # ASCII minus and Unicode minus
             value -= 0.3
     return value
 
 
 def parse_interestingness_score(text: str) -> int | None:
     """Parse the interestingness score (0-10) from LLM output."""
-    pattern = r'Article hindsight analysis interestingness score:\s*(\d+)'
+    pattern = r"Article hindsight analysis interestingness score:\s*(\d+)"
     match = re.search(pattern, text, re.IGNORECASE)
     if match:
         score = int(match.group(1))
@@ -467,6 +506,7 @@ def parse_interestingness_score(text: str) -> int | None:
 # -----------------------------------------------------------------------------
 # Pipeline stages
 # -----------------------------------------------------------------------------
+
 
 def get_data_dir(target_date: str) -> Path:
     """Get the data directory for a given date."""
@@ -511,7 +551,7 @@ def stage_fetch(target_date: str, limit: int | None = None):
             articles = [Article(**a) for a in json.load(f)]
     else:
         articles = fetch_frontpage(target_date)
-        with open(frontpage_file, 'w') as f:
+        with open(frontpage_file, "w") as f:
             json.dump([asdict(a) for a in articles], f, indent=2)
         print(f"Saved frontpage to {frontpage_file}")
 
@@ -527,7 +567,7 @@ def stage_fetch(target_date: str, limit: int | None = None):
         # Save article metadata
         meta_file = article_dir / "meta.json"
         if not meta_file.exists():
-            with open(meta_file, 'w') as f:
+            with open(meta_file, "w") as f:
                 json.dump(asdict(article), f, indent=2)
 
         # Fetch article content
@@ -536,10 +576,10 @@ def stage_fetch(target_date: str, limit: int | None = None):
         if not article_file.exists() and not error_file.exists():
             text, error = fetch_article_content(article.url)
             if error:
-                with open(error_file, 'w') as f:
+                with open(error_file, "w") as f:
                     f.write(error)
             else:
-                with open(article_file, 'w') as f:
+                with open(article_file, "w") as f:
                     f.write(text)
             time.sleep(0.5)  # Be nice
 
@@ -547,7 +587,7 @@ def stage_fetch(target_date: str, limit: int | None = None):
         comments_file = article_dir / "comments.json"
         if not comments_file.exists():
             comments = fetch_comments(article.item_id)
-            with open(comments_file, 'w') as f:
+            with open(comments_file, "w") as f:
                 json.dump([c.to_dict() for c in comments], f, indent=2)
             time.sleep(0.2)  # Be nice
 
@@ -596,7 +636,7 @@ def stage_prompt(target_date: str):
 
         # Generate prompt
         prompt = generate_prompt(article, article_text, article_error, comments)
-        with open(prompt_file, 'w') as f:
+        with open(prompt_file, "w") as f:
             f.write(prompt)
 
         print(f"Generated prompt for {article.item_id}: {article.title[:50]}...")
@@ -604,7 +644,12 @@ def stage_prompt(target_date: str):
     print(f"\nPrompts generated in {data_dir}")
 
 
-def stage_analyze(target_date: str, model: str | None = None, max_workers: int = 5, provider: str | None = None):
+def stage_analyze(
+    target_date: str,
+    model: str | None = None,
+    max_workers: int = 5,
+    provider: str | None = None,
+):
     """Stage 3: Run LLM analysis on all prompts."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from dotenv import load_dotenv
@@ -617,7 +662,11 @@ def stage_analyze(target_date: str, model: str | None = None, max_workers: int =
 
     effective_model = model
     if not effective_model:
-        effective_model = "gpt-5.1" if resolved_provider in ("openai", "") else "gemini-3.0-pro-preview"
+        effective_model = (
+            "gpt-5.1"
+            if resolved_provider in ("openai", "")
+            else "gemini-3.0-pro-preview"
+        )
 
     client = get_llm_client(resolved_provider, gemini_key)
     data_dir = get_data_dir(target_date)
@@ -644,7 +693,9 @@ def stage_analyze(target_date: str, model: str | None = None, max_workers: int =
         print("No articles to analyze.")
         return
 
-    print(f"Analyzing {len(to_analyze)} articles with {max_workers} workers via {resolved_provider or 'openai'} using model {effective_model}...")
+    print(
+        f"Analyzing {len(to_analyze)} articles with {max_workers} workers via {resolved_provider or 'openai'} using model {effective_model}..."
+    )
 
     def analyze_one(item):
         article_dir, article, prompt = item
@@ -657,7 +708,7 @@ def stage_analyze(target_date: str, model: str | None = None, max_workers: int =
                 text={"verbosity": "medium"},
             )
             result = response.output_text
-            with open(response_file, 'w') as f:
+            with open(response_file, "w") as f:
                 f.write(result)
             return (article.item_id, article.title[:50], len(result), None)
         except Exception as e:
@@ -695,28 +746,30 @@ def stage_parse(target_date: str):
         grades = parse_grades(response)  # Now returns {username: {grade, rationale}}
         score = parse_interestingness_score(response)
 
-        with open(grades_file, 'w') as f:
+        with open(grades_file, "w") as f:
             json.dump(grades, f, indent=2)
 
-        with open(score_file, 'w') as f:
+        with open(score_file, "w") as f:
             json.dump({"interestingness": score}, f, indent=2)
 
         item_id = article_dir.name
         for username, grade_info in grades.items():
             if username not in all_grades:
                 all_grades[username] = []
-            all_grades[username].append({
-                "grade": grade_info["grade"],
-                "rationale": grade_info["rationale"],
-                "article": item_id
-            })
+            all_grades[username].append(
+                {
+                    "grade": grade_info["grade"],
+                    "rationale": grade_info["rationale"],
+                    "article": item_id,
+                }
+            )
 
         score_str = f", score={score}" if score is not None else ""
         print(f"Parsed {len(grades)} grades from {item_id}{score_str}")
 
     # Save aggregated grades
     agg_file = data_dir / "all_grades.json"
-    with open(agg_file, 'w') as f:
+    with open(agg_file, "w") as f:
         json.dump(all_grades, f, indent=2)
 
     print(f"\nParsed grades saved to {agg_file}")
@@ -735,7 +788,9 @@ def stage_parse(target_date: str):
             print(f"  {username}: {gpa:.2f} ({count} articles)")
 
 
-def stage_clean(target_date: str, stage: str | None = None, article_id: str | None = None):
+def stage_clean(
+    target_date: str, stage: str | None = None, article_id: str | None = None
+):
     """Clean cached data for a date, optionally filtered by stage or article."""
     data_dir = get_data_dir(target_date)
 
@@ -761,7 +816,9 @@ def stage_clean(target_date: str, stage: str | None = None, article_id: str | No
             return
         # Clean this stage and all downstream stages
         stage_idx = stage_order.index(stage)
-        stages_to_clean = stage_order[stage_idx:-1]  # exclude render (it's just summary.html)
+        stages_to_clean = stage_order[
+            stage_idx:-1
+        ]  # exclude render (it's just summary.html)
     else:
         stages_to_clean = stage_order[:-1]  # all except render
 
@@ -868,13 +925,15 @@ def stage_render(target_date: str, update_index: bool = True):
             with open(grades_file) as f:
                 grades = json.load(f)
 
-        articles_data.append({
-            "article": article,
-            "response": response,
-            "prompt": prompt,
-            "score": score,
-            "grades": grades,
-        })
+        articles_data.append(
+            {
+                "article": article,
+                "response": response,
+                "prompt": prompt,
+                "score": score,
+                "grades": grades,
+            }
+        )
 
     # Get all dates for navigation
     all_dates = get_all_output_dates()
@@ -886,7 +945,8 @@ def stage_render(target_date: str, update_index: bool = True):
     next_date = all_dates[current_idx + 1] if current_idx < len(all_dates) - 1 else None
 
     # Build HTML
-    html_parts = [f"""<!DOCTYPE html>
+    html_parts = [
+        f"""<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
@@ -992,7 +1052,8 @@ def stage_render(target_date: str, update_index: bool = True):
                 <span>|</span>
                 {f'<a href="../{next_date}/index.html">{next_date} &rarr;</a>' if next_date else '<span class="disabled">next &rarr;</span>'}
             </div>
-"""]
+"""
+    ]
 
     # Sidebar items
     for i, data in enumerate(articles_data):
@@ -1005,16 +1066,19 @@ def stage_render(target_date: str, update_index: bool = True):
             score_box = '<div class="score-box score-none">--</div>'
 
         selected = "selected" if i == 0 else ""
-        html_parts.append(f"""
+        html_parts.append(
+            f"""
             <div class="article-item {selected}" id="article-{article.item_id}" onclick="selectArticle({i})">
                 {score_box}
                 <div class="content">
                     <div class="title">{article.rank}. {html.escape(article.title)}</div>
                     <div class="meta">{article.points} pts &middot; {article.comment_count} comments</div>
                 </div>
-            </div>""")
+            </div>"""
+        )
 
-    html_parts.append("""
+    html_parts.append(
+        """
         </div>
         <div class="main">
             <div class="main-inner" id="main-content">
@@ -1034,7 +1098,8 @@ def stage_render(target_date: str, update_index: bool = True):
             .replace(/\\n\\n\\n+/g, '\\n\\n');
     }
 
-    const articles = [""")
+    const articles = ["""
+    )
 
     # JavaScript data
     for i, data in enumerate(articles_data):
@@ -1053,7 +1118,10 @@ def stage_render(target_date: str, update_index: bool = True):
                 if isinstance(val, dict):
                     return val.get("grade", "")
                 return val
-            sorted_grades = sorted(grades.items(), key=lambda x: -grade_to_numeric(get_grade(x)))
+
+            sorted_grades = sorted(
+                grades.items(), key=lambda x: -grade_to_numeric(get_grade(x))
+            )
             for username, grade_info in sorted_grades[:20]:
                 grade = get_grade((username, grade_info))
                 if not grade:
@@ -1069,7 +1137,8 @@ def stage_render(target_date: str, update_index: bool = True):
         prompt_js = json.dumps(html.escape(prompt))
         grade_html_js = json.dumps(grade_html)
 
-        html_parts.append(f"""
+        html_parts.append(
+            f"""
         {{
             id: "{article.item_id}",
             title: {title_js},
@@ -1081,9 +1150,11 @@ def stage_render(target_date: str, update_index: bool = True):
             response: {response_js},
             prompt: {prompt_js},
             grades: {grade_html_js}
-        }},""")
+        }},"""
+        )
 
-    html_parts.append("""
+    html_parts.append(
+        """
     ];
 
     function selectArticle(idx, updateHash = true) {
@@ -1143,10 +1214,11 @@ def stage_render(target_date: str, update_index: bool = True):
     window.addEventListener('hashchange', handleHash);
     </script>
 </body>
-</html>""")
+</html>"""
+    )
 
     output_file = output_dir / "index.html"
-    with open(output_file, 'w') as f:
+    with open(output_file, "w") as f:
         f.write("\n".join(html_parts))
 
     print(f"Rendered HTML to {output_file}")
@@ -1231,7 +1303,7 @@ def stage_render_index():
 </html>"""
 
     output_file = output_base / "index.html"
-    with open(output_file, 'w') as f:
+    with open(output_file, "w") as f:
         f.write(html)
 
     print(f"Rendered index to {output_file} ({len(all_dates)} dates)")
@@ -1246,7 +1318,9 @@ def stage_render_hall_of_fame():
     data_base = Path("data")
 
     # Collect all grades from all dates
-    all_user_grades = {}  # username -> list of {grade, rationale, article, date, article_title, hn_url}
+    all_user_grades = (
+        {}
+    )  # username -> list of {grade, rationale, article, date, article_title, hn_url}
 
     if not data_base.exists():
         print("No data directory found.")
@@ -1269,7 +1343,7 @@ def stage_render_hall_of_fame():
                 for article in json.load(f):
                     article_info[article["item_id"]] = {
                         "title": article["title"],
-                        "hn_url": article["hn_url"]
+                        "hn_url": article["hn_url"],
                     }
 
         # Load grades
@@ -1284,14 +1358,19 @@ def stage_render_hall_of_fame():
             for g in grade_list:
                 article_id = g["article"]
                 info = article_info.get(article_id, {})
-                all_user_grades[username].append({
-                    "grade": g["grade"],
-                    "rationale": g.get("rationale", ""),
-                    "article_id": article_id,
-                    "date": target_date,
-                    "article_title": info.get("title", f"Article {article_id}"),
-                    "hn_url": info.get("hn_url", f"https://news.ycombinator.com/item?id={article_id}")
-                })
+                all_user_grades[username].append(
+                    {
+                        "grade": g["grade"],
+                        "rationale": g.get("rationale", ""),
+                        "article_id": article_id,
+                        "date": target_date,
+                        "article_title": info.get("title", f"Article {article_id}"),
+                        "hn_url": info.get(
+                            "hn_url",
+                            f"https://news.ycombinator.com/item?id={article_id}",
+                        ),
+                    }
+                )
 
     if not all_user_grades:
         print("No grades found to render.")
@@ -1304,12 +1383,14 @@ def stage_render_hall_of_fame():
         gpas = [grade_to_numeric(g["grade"]) for g in grades]
         all_gpas.extend(gpas)
         avg_gpa = sum(gpas) / len(gpas)
-        user_stats.append({
-            "username": username,
-            "avg_gpa": avg_gpa,
-            "num_grades": len(grades),
-            "grades": grades
-        })
+        user_stats.append(
+            {
+                "username": username,
+                "avg_gpa": avg_gpa,
+                "num_grades": len(grades),
+                "grades": grades,
+            }
+        )
 
     # Filter to users with at least 3 grades
     user_stats = [u for u in user_stats if u["num_grades"] >= 3]
@@ -1333,25 +1414,25 @@ def stage_render_hall_of_fame():
         """Return background color for a grade with +/- variations."""
         # Color mapping: each grade has base, plus, minus variants
         colors = {
-            'A+': '#15803d',  # dark green
-            'A':  '#22c55e',  # green
-            'A-': '#4ade80',  # light green
-            'A−': '#4ade80',  # light green (unicode minus)
-            'B+': '#1d4ed8',  # dark blue
-            'B':  '#3b82f6',  # blue
-            'B-': '#60a5fa',  # light blue
-            'B−': '#60a5fa',  # light blue (unicode minus)
-            'C+': '#d97706',  # dark amber
-            'C':  '#f59e0b',  # amber
-            'C-': '#fbbf24',  # light amber
-            'C−': '#fbbf24',  # light amber (unicode minus)
-            'D+': '#ea580c',  # dark orange
-            'D':  '#f97316',  # orange
-            'D-': '#fb923c',  # light orange
-            'D−': '#fb923c',  # light orange (unicode minus)
-            'F':  '#ef4444',  # red
+            "A+": "#15803d",  # dark green
+            "A": "#22c55e",  # green
+            "A-": "#4ade80",  # light green
+            "A−": "#4ade80",  # light green (unicode minus)
+            "B+": "#1d4ed8",  # dark blue
+            "B": "#3b82f6",  # blue
+            "B-": "#60a5fa",  # light blue
+            "B−": "#60a5fa",  # light blue (unicode minus)
+            "C+": "#d97706",  # dark amber
+            "C": "#f59e0b",  # amber
+            "C-": "#fbbf24",  # light amber
+            "C−": "#fbbf24",  # light amber (unicode minus)
+            "D+": "#ea580c",  # dark orange
+            "D": "#f97316",  # orange
+            "D-": "#fb923c",  # light orange
+            "D−": "#fb923c",  # light orange (unicode minus)
+            "F": "#ef4444",  # red
         }
-        return colors.get(grade, '#6b7280')  # gray fallback
+        return colors.get(grade, "#6b7280")  # gray fallback
 
     page_html = """<!DOCTYPE html>
 <html>
@@ -1434,16 +1515,24 @@ def stage_render_hall_of_fame():
         else:
             gpa_letter = "F"
 
-        hn_user_url = f"https://news.ycombinator.com/user?id={html.escape(user['username'])}"
+        hn_user_url = (
+            f"https://news.ycombinator.com/user?id={html.escape(user['username'])}"
+        )
 
         page_html += f"""<div class="uc"><div class="uh"><div class="rk {rank_class}">#{rank}</div><div class="un"><a href="{hn_user_url}" target="_blank">{html.escape(user['username'])}</a></div><div class="ag">{gpa_letter} ({gpa:.2f})</div><div class="us">{user['num_grades']} grade{"s" if user['num_grades'] > 1 else ""}</div></div><div class="gl">"""
 
         # Sort grades by grade (best first)
-        sorted_grades = sorted(user["grades"], key=lambda g: -grade_to_numeric(g["grade"]))
+        sorted_grades = sorted(
+            user["grades"], key=lambda g: -grade_to_numeric(g["grade"])
+        )
 
         for g in sorted_grades:
             color = grade_color(g["grade"])
-            rationale_part = f'<div class="gr">"{html.escape(g["rationale"])}"</div>' if g["rationale"] else ""
+            rationale_part = (
+                f'<div class="gr">"{html.escape(g["rationale"])}"</div>'
+                if g["rationale"]
+                else ""
+            )
             analysis_url = f"{g['date']}/index.html#article-{g['article_id']}"
 
             page_html += f"""<div class="gi"><div class="gb" style="background:{color}">{g['grade']}</div><div class="gc"><div class="ga"><a href="{analysis_url}">{html.escape(g['article_title'])}</a></div>{rationale_part}<div class="gm"><a href="{analysis_url}">View</a> &middot; <a href="{g['hn_url']}" target="_blank">HN</a> &middot; {g['date']}</div></div></div>"""
@@ -1455,7 +1544,7 @@ def stage_render_hall_of_fame():
 </html>"""
 
     output_file = output_base / "hall-of-fame.html"
-    with open(output_file, 'w') as f:
+    with open(output_file, "w") as f:
         f.write(page_html)
 
     print(f"Rendered Hall of Fame to {output_file} ({len(user_stats)} users)")
@@ -1465,20 +1554,57 @@ def stage_render_hall_of_fame():
 # CLI
 # -----------------------------------------------------------------------------
 
+
 def main():
     import argparse
 
     parser = argparse.ArgumentParser(description="HN Time Capsule Pipeline")
-    parser.add_argument("stage", choices=["fetch", "prompt", "analyze", "parse", "render", "render-index", "all", "clean"],
-                        help="Pipeline stage to run")
-    parser.add_argument("--date", default=None, help="Target date (YYYY-MM-DD), defaults to 10 years ago")
-    parser.add_argument("--limit", type=int, default=None, help="Limit number of articles (for testing)")
-    parser.add_argument("--model", default=None, help="Model to use (defaults: openai -> gpt-5.1, gemini -> gemini-3.0-pro-preview)")
-    parser.add_argument("--provider", choices=["openai", "gemini"], help="LLM provider (defaults to LLM_PROVIDER env or openai)")
-    parser.add_argument("--workers", type=int, default=15, help="Number of parallel workers for analysis")
-    parser.add_argument("--clean-stage", choices=["fetch", "prompt", "analyze", "parse"],
-                        help="For clean: only clean this stage and downstream (default: all)")
-    parser.add_argument("--article", help="For clean: only clean specific article by item_id")
+    parser.add_argument(
+        "stage",
+        choices=[
+            "fetch",
+            "prompt",
+            "analyze",
+            "parse",
+            "render",
+            "render-index",
+            "all",
+            "clean",
+        ],
+        help="Pipeline stage to run",
+    )
+    parser.add_argument(
+        "--date",
+        default=None,
+        help="Target date (YYYY-MM-DD), defaults to 10 years ago",
+    )
+    parser.add_argument(
+        "--limit", type=int, default=None, help="Limit number of articles (for testing)"
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Model to use (defaults: openai -> gpt-5.1, gemini -> gemini-3.0-pro-preview)",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=["openai", "gemini"],
+        help="LLM provider (defaults to LLM_PROVIDER env or openai)",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=15,
+        help="Number of parallel workers for analysis",
+    )
+    parser.add_argument(
+        "--clean-stage",
+        choices=["fetch", "prompt", "analyze", "parse"],
+        help="For clean: only clean this stage and downstream (default: all)",
+    )
+    parser.add_argument(
+        "--article", help="For clean: only clean specific article by item_id"
+    )
 
     args = parser.parse_args()
 
