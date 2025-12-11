@@ -49,8 +49,84 @@ uv run python pipeline.py analyze            # run LLM analysis (costs money!)
 uv run python pipeline.py parse              # extract grades from responses
 uv run python pipeline.py render             # generate HTML summary
 
-# Use a cheaper model for testing
-uv run python pipeline.py analyze --model gpt-5-mini
+# Use a different model for analysis
+uv run python pipeline.py analyze --model gpt-4o
+
+# Clean cached data
+uv run python pipeline.py clean                        # clean all stages
+uv run python pipeline.py clean --clean-stage prompt   # clean from prompt stage onwards
+```
+
+## Architecture
+
+The codebase follows a modular pipeline architecture with clear separation of concerns:
+
+```
+CommentAccuracyAnalyzer/
+├── pipeline.py              # Pipeline orchestrator and CLI
+├── stages/                  # Pipeline stage implementations
+│   ├── base.py              # Abstract PipelineStage interface
+│   ├── fetch.py             # Stage 1: Fetch HN data
+│   ├── prompt.py            # Stage 2: Generate LLM prompts
+│   ├── analyze.py           # Stage 3: Run LLM analysis
+│   ├── parse.py             # Stage 4: Parse grades from responses
+│   └── render.py            # Stage 5: Generate HTML output
+├── models/                  # Data models
+│   ├── article.py           # Article dataclass
+│   └── comment.py           # Comment dataclass
+├── parsers/                 # HTML parsers
+│   ├── frontpage.py         # HN frontpage parser
+│   └── article_text.py      # Article content extractor
+├── utils/                   # Utility functions
+│   ├── paths.py             # Data/output directory helpers
+│   ├── http.py              # HTTP fetching utilities
+│   └── html_utils.py        # HTML text cleaning
+├── data/                    # Cached data (gitignored)
+└── output/                  # Generated HTML (gitignored)
+```
+
+### Pipeline Stages
+
+Each stage implements the `PipelineStage` interface:
+
+```python
+from abc import ABC, abstractmethod
+
+class PipelineStage(ABC):
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        """Return the stage name identifier."""
+        pass
+    
+    @abstractmethod
+    def run(self, target_date: str, **kwargs) -> None:
+        """Execute the pipeline stage."""
+        pass
+```
+
+This design allows for:
+- **Modularity**: Each stage is isolated and independently testable
+- **Extensibility**: Easy to add new stages or swap implementations
+- **Customization**: Stages can be subclassed to modify behavior
+
+### Extending the Pipeline
+
+To add a new stage:
+
+1. Create a new file in `stages/` implementing `PipelineStage`
+2. Add the stage to `STAGES` dict and `STAGE_ORDER` list in `pipeline.py`
+3. Define any files the stage produces in `STAGE_FILES` for cleaning
+
+To customize an existing stage (e.g., use a different LLM provider):
+
+```python
+from stages.analyze import AnalyzeStage
+
+class CustomAnalyzeStage(AnalyzeStage):
+    def run(self, target_date: str, **kwargs) -> None:
+        # Custom implementation using different LLM
+        pass
 ```
 
 ## Data Directory Structure
@@ -60,7 +136,6 @@ data/
   2015-12-09/
     frontpage.json              # list of all articles from that day
     all_grades.json             # aggregated grades across all articles
-    summary.html                # rendered HTML report
     10699846/                   # directory per article (by item_id)
       meta.json                 # article metadata
       article.txt               # fetched article content
@@ -69,11 +144,21 @@ data/
       prompt.md                 # full LLM prompt
       response.md               # LLM analysis output
       grades.json               # parsed grades from response
+      score.json                # interestingness score
 ```
 
-## Files
+## Output Structure
 
-- `pipeline.py` - Main pipeline with all stages (clean, fetch, prompt, analyze, parse, render)
+```
+output/
+  index.html                    # Main index page
+  hall-of-fame.html             # Aggregated user rankings
+  2015-12-09/
+    index.html                  # Date-specific analysis page
+  2015-12-10/
+    index.html
+  ...
+```
 
 ## Example Output
 
